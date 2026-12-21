@@ -1,0 +1,368 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>數獨 Sudoku</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 25px 12px;
+  font-family: Arial, sans-serif;
+  background: #f1f5f9;
+  color: #1e293b;
+  text-align: center;
+}
+.container {
+  max-width: 520px;
+  margin: auto;
+  background: white;
+  padding: 24px 16px;
+  border-radius: 20px;
+  box-shadow: 0 8px 30px #0001;
+}
+h1 { color: #2563eb; margin-bottom: 5px; }
+.subtitle { color: #64748b; margin-bottom: 20px; }
+.info {
+  display: flex;
+  justify-content: space-around;
+  margin: 15px 0;
+  font-weight: bold;
+}
+#board {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  width: 100%;
+  aspect-ratio: 1;
+  border: 3px solid #334155;
+  margin: 15px auto;
+}
+.cell {
+  border: 1px solid #cbd5e1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: clamp(15px, 4vw, 23px);
+  cursor: pointer;
+  background: white;
+  user-select: none;
+}
+.cell:nth-child(3n) { border-right: 2px solid #334155; }
+.cell:nth-child(9n) { border-right: none; }
+.cell:nth-child(n+19):nth-child(-n+27),
+.cell:nth-child(n+46):nth-child(-n+54) {
+  border-bottom: 2px solid #334155;
+}
+.cell.fixed { font-weight: bold; color: #1e293b; }
+.cell.selected { background: #bfdbfe; }
+.cell.related { background: #eff6ff; }
+.cell.same { background: #dbeafe; }
+.cell.error { background: #fecaca; color: #dc2626; }
+.cell.correct { color: #2563eb; }
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 5px;
+  margin: 15px 0;
+}
+.numbers button {
+  padding: 13px 0;
+  border: none;
+  border-radius: 8px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 19px;
+  font-weight: bold;
+  cursor: pointer;
+}
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 9px;
+  padding: 11px 16px;
+  font-size: 15px;
+  margin: 4px;
+}
+.primary { background: #2563eb; color: white; }
+.secondary { background: #e2e8f0; color: #334155; }
+button:hover { opacity: .8; }
+#message { min-height: 25px; color: #2563eb; font-weight: bold; }
+@media(max-width:380px) {
+  .container { padding: 15px 8px; }
+  .cell { font-size: 15px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🧩 數獨 Sudoku</h1>
+  <div class="subtitle">挑戰你的邏輯與觀察力！</div>
+
+  <div class="info">
+    <span>⏱ 時間：<span id="timer">00:00</span></span>
+    <span>❌ 錯誤：<span id="mistakes">0</span></span>
+  </div>
+
+  <div id="board"></div>
+  <div class="numbers" id="numbers"></div>
+
+  <div>
+    <button class="secondary" onclick="erase()">⌫ 清除</button>
+    <button class="secondary" onclick="check()">✓ 檢查</button>
+    <button class="secondary" onclick="showHint()">💡 提示</button>
+  </div>
+  <div>
+    <button class="primary" onclick="newGame()">🎮 新遊戲</button>
+    <button class="secondary" onclick="resetGame()">重新開始</button>
+  </div>
+  <p id="message">選擇格子，再輸入數字開始遊戲！</p>
+</div>
+
+<script>
+let solution = [];
+let puzzle = [];
+let board = [];
+let selected = -1;
+let mistakes = 0;
+let seconds = 0;
+let interval;
+
+const boardEl = document.getElementById("board");
+
+function shuffle(a) {
+  return a.sort(() => Math.random() - 0.5);
+}
+
+function valid(grid, r, c, n) {
+  for (let i = 0; i < 9; i++) {
+    if (grid[r][i] === n || grid[i][c] === n)
+      return false;
+  }
+  let br = Math.floor(r / 3) * 3;
+  let bc = Math.floor(c / 3) * 3;
+  for (let i = br; i < br+3; i++)
+    for (let j = bc; j < bc+3; j++)
+      if (grid[i][j] === n) return false;
+  return true;
+}
+
+function solve(grid) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (grid[r][c] === 0) {
+        for (let n of shuffle([1,2,3,4,5,6,7,8,9])) {
+          if (valid(grid, r, c, n)) {
+            grid[r][c] = n;
+            if (solve(grid)) return true;
+            grid[r][c] = 0;
+          }
+        }
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function newGame() {
+  clearInterval(interval);
+  seconds = 0;
+  mistakes = 0;
+  selected = -1;
+
+  solution = Array.from({length:9}, () => Array(9).fill(0));
+  solve(solution);
+
+  puzzle = solution.map(row => [...row]);
+  let positions = shuffle(
+    Array.from({length:81}, (_,i) => i)
+  );
+
+  // 挖空 45 格
+  positions.slice(0,45).forEach(i => {
+    puzzle[Math.floor(i/9)][i%9] = 0;
+  });
+
+  resetGame();
+}
+
+function resetGame() {
+  board = puzzle.map(row => [...row]);
+  mistakes = 0;
+  seconds = 0;
+  selected = -1;
+  document.getElementById("mistakes").textContent = 0;
+  document.getElementById("message").textContent =
+    "加油！找出所有正確數字！";
+  startTimer();
+  render();
+}
+
+function startTimer() {
+  clearInterval(interval);
+  interval = setInterval(() => {
+    seconds++;
+    let m = String(Math.floor(seconds/60)).padStart(2,"0");
+    let s = String(seconds%60).padStart(2,"0");
+    document.getElementById("timer").textContent = m+":"+s;
+  },1000);
+}
+
+function render() {
+  boardEl.innerHTML = "";
+
+  for(let r=0;r<9;r++) {
+    for(let c=0;c<9;c++) {
+      let i = r*9+c;
+      let cell = document.createElement("div");
+      cell.className = "cell";
+
+      if(puzzle[r][c] !== 0) cell.classList.add("fixed");
+      if(selected === i) cell.classList.add("selected");
+      else if(selected >= 0) {
+        let sr = Math.floor(selected/9);
+        let sc = selected%9;
+        if(r===sr || c===sc ||
+          (Math.floor(r/3)===Math.floor(sr/3) &&
+           Math.floor(c/3)===Math.floor(sc/3)))
+          cell.classList.add("related");
+        if(board[r][c] !== 0 &&
+          board[r][c]===board[sr][sc])
+          cell.classList.add("same");
+      }
+
+      if(board[r][c] !== 0) {
+        cell.textContent = board[r][c];
+        if(puzzle[r][c] === 0) {
+          cell.classList.add("correct");
+          if(!validPlacement(r,c,board[r][c]))
+            cell.classList.add("error");
+        }
+      }
+
+      cell.onclick = () => {
+        selected = i;
+        render();
+      };
+      boardEl.appendChild(cell);
+    }
+  }
+
+  let numbersEl = document.getElementById("numbers");
+  numbersEl.innerHTML = "";
+  for(let n=1;n<=9;n++) {
+    let b = document.createElement("button");
+    b.textContent = n;
+    b.onclick = () => enterNumber(n);
+    numbersEl.appendChild(b);
+  }
+}
+
+function validPlacement(r,c,n) {
+  for(let i=0;i<9;i++) {
+    if(i!==c && board[r][i]===n) return false;
+    if(i!==r && board[i][c]===n) return false;
+  }
+  let br=Math.floor(r/3)*3;
+  let bc=Math.floor(c/3)*3;
+  for(let i=br;i<br+3;i++)
+    for(let j=bc;j<bc+3;j++)
+      if((i!==r || j!==c) && board[i][j]===n)
+        return false;
+  return true;
+}
+
+function enterNumber(n) {
+  if(selected < 0) {
+    document.getElementById("message").textContent =
+      "請先選擇一個空格！";
+    return;
+  }
+
+  let r=Math.floor(selected/9);
+  let c=selected%9;
+
+  if(puzzle[r][c] !== 0) return;
+
+  board[r][c]=n;
+
+  if(n !== solution[r][c]) {
+    mistakes++;
+    document.getElementById("mistakes").textContent=mistakes;
+    document.getElementById("message").textContent=
+      "數字好像不正確，再試試看！";
+  } else {
+    document.getElementById("message").textContent="答對了！";
+  }
+
+  render();
+  checkWin();
+}
+
+function erase() {
+  if(selected<0) return;
+  let r=Math.floor(selected/9);
+  let c=selected%9;
+  if(puzzle[r][c]===0) {
+    board[r][c]=0;
+    render();
+  }
+}
+
+function check() {
+  let errors=0;
+  for(let r=0;r<9;r++)
+    for(let c=0;c<9;c++)
+      if(board[r][c]!==0 &&
+         !validPlacement(r,c,board[r][c]))
+        errors++;
+
+  document.getElementById("message").textContent =
+    errors ? `目前有 ${errors} 個衝突，請檢查！` :
+    "目前沒有數字衝突，繼續加油！";
+}
+
+function showHint() {
+  if(selected<0) {
+    document.getElementById("message").textContent=
+      "請先選擇一個空格！";
+    return;
+  }
+  let r=Math.floor(selected/9);
+  let c=selected%9;
+  if(puzzle[r][c]!==0) return;
+  board[r][c]=solution[r][c];
+  render();
+  document.getElementById("message").textContent="💡 已填入正確答案！";
+  checkWin();
+}
+
+function checkWin() {
+  for(let r=0;r<9;r++)
+    for(let c=0;c<9;c++)
+      if(board[r][c]!==solution[r][c]) return;
+
+  clearInterval(interval);
+  document.getElementById("message").textContent=
+    "🎉 恭喜通關！你完成了這局數獨！";
+}
+
+document.addEventListener("keydown",e=>{
+  if(e.key>="1" && e.key<="9") enterNumber(Number(e.key));
+  if(e.key==="Backspace" || e.key==="Delete") erase();
+
+  if(selected>=0) {
+    if(e.key==="ArrowUp") selected=Math.max(0,selected-9);
+    if(e.key==="ArrowDown") selected=Math.min(80,selected+9);
+    if(e.key==="ArrowLeft") selected=Math.max(0,selected-1);
+    if(e.key==="ArrowRight") selected=Math.min(80,selected+1);
+    render();
+  }
+});
+
+newGame();
+</script>
+</body>
+</html>
